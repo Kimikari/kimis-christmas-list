@@ -1,7 +1,7 @@
 {
- "checkedAt": "2026-11-29T03:47:48.541Z",
- "ok": 25,
- "failed": 3,
+ "checkedAt": "2026-11-29T13:29:40.833Z",
+ "ok": 27,
+ "failed": 1,
  "items": {
   "side-pillow": {
    "price": 66.75,
@@ -10,7 +10,7 @@
    "list": 89,
    "listLabel": "noprime",
    "src": "B00EINBSEW",
-   "at": "2026-11-29T03:46:05.192Z"
+   "at": "2026-11-29T13:27:55.832Z"
   },
   "body-pillow": {
    "price": 119.99,
@@ -24,7 +24,7 @@
    "list": 59.99,
    "listLabel": "noprime",
    "src": "B0CZRJ7CNY",
-   "at": "2026-11-29T03:46:12.810Z"
+   "at": "2026-11-29T13:28:03.084Z"
   },
   "headset": {
    "price": 99.99,
@@ -32,7 +32,7 @@
    "list": 149.99,
    "listLabel": "list",
    "src": "B0FH5XX7GP",
-   "at": "2026-11-29T03:46:16.142Z"
+   "at": "2026-11-29T13:28:07.014Z"
   },
   "mic": {
    "price": 44.99,
@@ -40,7 +40,7 @@
    "list": 56.99,
    "listLabel": "list",
    "src": "B0BMFQP2ZZ",
-   "at": "2026-11-29T03:46:20.734Z"
+   "at": "2026-11-29T13:28:10.673Z"
   },
   "boots": {
    "price": 103.99,
@@ -48,7 +48,7 @@
    "list": 129.99,
    "listLabel": "list",
    "src": "B0G4F2XKCR",
-   "at": "2026-11-29T03:46:24.929Z"
+   "at": "2026-11-29T13:28:14.653Z"
   },
   "cleats": {
    "price": 43.44,
@@ -56,7 +56,7 @@
    "list": 59.99,
    "listLabel": "list",
    "src": "B01BZHFB7S",
-   "at": "2026-11-28T22:49:57.150Z"
+   "at": "2026-11-29T13:28:18.763Z"
   },
   "coat": {
    "price": 180,
@@ -64,48 +64,48 @@
    "list": 240,
    "listLabel": "list",
    "src": "B0CLR9F8TF",
-   "at": "2026-11-29T03:46:31.052Z"
+   "at": "2026-11-29T13:28:22.548Z"
   },
   "gloves": {
    "price": 70,
    "via": "new+shown",
    "src": "B0FXVXMW5Z",
-   "at": "2026-11-28T22:50:04.932Z"
+   "at": "2026-11-29T13:28:26.704Z"
   },
   "hat": {
    "price": 19.99,
    "via": "new+shown",
    "src": "B002G9UDYG",
-   "at": "2026-11-29T03:46:38.831Z"
+   "at": "2026-11-29T13:28:29.842Z"
   },
   "face-mask": {
    "price": 30,
    "via": "new+shown",
    "src": "B0848XF4TC",
-   "at": "2026-11-29T03:46:42.079Z"
+   "at": "2026-11-29T13:28:33.931Z"
   },
   "lined-pants": {
    "price": 37.95,
    "via": "new+shown",
    "src": "B088856W2V",
-   "at": "2026-11-29T03:46:46.339Z"
+   "at": "2026-11-29T13:28:37.440Z"
   },
   "socks": {
    "price": 25,
    "src": "https://darntough.com/products/mens-merino-wool-light-hiker-micro-crew-cushioned-lightweight-hiking-socks",
-   "at": "2026-11-29T03:46:48.918Z"
+   "at": "2026-11-29T13:28:40.449Z"
   },
   "toiletry-bag": {
    "price": 19.99,
    "via": "new+shown",
    "src": "B0BKQGKNZ9",
-   "at": "2026-11-29T03:46:53.288Z"
+   "at": "2026-11-29T13:28:43.656Z"
   },
   "towels": {
    "price": 11.99,
    "via": "new+shown",
    "src": "B00UABQ5J4",
-   "at": "2026-11-29T03:46:56.310Z"
+   "at": "2026-11-29T13:28:47.586Z"
   },
   "sharpener": {
    "price": 90.3,
@@ -113,7 +113,7 @@
    "list": 129,
    "listLabel": "typical",
    "src": "B0CGGVHBQG",
-   "at": "2026-11-29T03:47:00.185Z"
+   "at": "2026-11-29T13:28:52.011Z"
   },
   "breading-trays": {
    "price": 7.49,
@@ -121,7 +121,7 @@
    "list": 10,
    "listLabel": "list",
    "src": "B079Q1GT7H",
-   "at": "2026-11-29T03:47:03.041Z"
+   "at": "2026-11-29T13:28:55.649Z"
   },
   "fryer": {
    "price": 104.44,
@@ -129,7 +129,7 @@
    "list": 149.99,
    "listLabel": "list",
    "src": "B00NQ7QFGM",
-   "at": "2026-11-29T03:47:06.849Z"
+   "at": "2026-11-29T13:28:59.476Z"
   },
   "blender": {
    "price": 79.95,
@@ -137,19 +137,19 @@
    "list": 109.95,
    "listLabel": "list",
    "src": "B085FRKBMF",
-   "at": "2026-11-29T03:47:11.583Z"
+   "at": "2026-11-29T13:29:04.003Z"
   },
   "knife-chef": {
    "price": 159.95,
    "via": "new+shown",
    "src": "B000N5H2XU",
-   "at": "2026-11-29T03:47:16.162Z"
+   "at": "2026-11-29T13:29:07.282Z"
   },
   "knife-paring": {
    "price": 8,
    "via": "new+shown",
    "src": "B0061SWLKW",
-   "at": "2026-11-29T03:47:20.793Z"
+   "at": "2026-11-29T13:29:11.391Z"
   },
   "scale": {
    "price": 25,
@@ -157,17 +157,17 @@
    "list": 26.95,
    "listLabel": "list",
    "src": "B0007GAWSC",
-   "at": "2026-11-29T03:47:24.546Z"
+   "at": "2026-11-29T13:29:14.498Z"
   },
   "pan-thermometer": {
    "price": 51.35,
    "src": "https://www.thermoworks.com/products/ir-gun-s",
-   "at": "2026-11-29T03:47:27.317Z"
+   "at": "2026-11-29T13:29:18.822Z"
   },
   "steak-weight": {
    "price": 27,
    "src": "https://www.thechefspress.com/shop/p/13-oz-chefs-press",
-   "at": "2026-11-29T03:47:31.513Z"
+   "at": "2026-11-29T13:29:22.712Z"
   },
   "cat-tree": {
    "price": 59.49,
@@ -175,13 +175,13 @@
    "list": 69.99,
    "listLabel": "list",
    "src": "B09YLP5F38",
-   "at": "2026-11-29T03:47:34.936Z"
+   "at": "2026-11-29T13:29:25.904Z"
   },
   "cat-harness": {
    "price": 13.99,
    "via": "new+shown",
    "src": "B0CLVQQ897",
-   "at": "2026-11-29T03:47:38.456Z"
+   "at": "2026-11-29T13:29:29.249Z"
   },
   "pet-puzzle": {
    "price": 11.02,
@@ -189,13 +189,13 @@
    "list": 20.99,
    "listLabel": "list",
    "src": "B0711Y9XTF",
-   "at": "2026-11-29T03:47:41.945Z"
+   "at": "2026-11-29T13:29:33.348Z"
   },
   "dog-egg": {
    "price": 13.99,
    "via": "new+shown",
    "src": "B005AFHOZE",
-   "at": "2026-11-29T03:47:45.665Z"
+   "at": "2026-11-29T13:29:37.389Z"
   }
  }
 }
