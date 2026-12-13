@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kimi's PC swap: board, CPU, memory, SSD in 3D</title>
+<style>
+  :root { --bg:#12151a; --panel:#1b2028; --line:#2c333f; --text:#e8ecf2; --dim:#9aa5b5; --acc:#ffb020; --ok:#4cd787; --warn:#ff7a59; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; overflow:hidden; }
+  #app { display:flex; height:100vh; height:100dvh; }
+  #view { position:relative; flex:1; min-width:0; min-height:0; }
+  #c { display:block; width:100%; height:100%; touch-action:none; }
+  #labels { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  .lab { position:absolute; transform:translate(-50%,-130%); background:rgba(18,21,26,.88); border:1px solid var(--acc); color:#fff; padding:2px 7px; border-radius:10px; font-size:12px; white-space:nowrap; }
+  .lab.name { border-color:#5b6b82; color:#cfd8e6; }
+  #tools { position:absolute; top:8px; left:8px; display:flex; gap:6px; flex-wrap:wrap; }
+  button { font:inherit; color:var(--text); background:#28303c; border:1px solid var(--line); border-radius:9px; padding:7px 11px; cursor:pointer; }
+  button:hover { background:#323c4b; }
+  button.on { background:var(--acc); color:#1a1200; border-color:var(--acc); }
+  #tip { position:absolute; left:8px; right:8px; bottom:8px; max-width:460px; background:rgba(27,32,40,.95); border:1px solid var(--line); border-radius:11px; padding:9px 11px; display:none; font-size:14px; }
+  #tip b { color:var(--acc); }
+  #tip .row { margin-top:7px; display:flex; gap:6px; flex-wrap:wrap; }
+  #tip button { padding:4px 9px; font-size:13px; }
+  #hint { position:absolute; right:8px; top:8px; font-size:12px; color:var(--dim); background:rgba(18,21,26,.7); padding:4px 8px; border-radius:8px; max-width:46%; text-align:right; }
+  #panel { width:390px; background:var(--panel); border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  #head { padding:12px 14px 6px; }
+  #count { color:var(--dim); font-size:13px; }
+  #bar { height:6px; background:#2a313c; border-radius:3px; margin-top:6px; overflow:hidden; }
+  #bar i { display:block; height:100%; width:0; background:var(--ok); transition:width .3s; }
+  h1 { font-size:20px; margin:8px 0 0; }
+  #body { padding:4px 14px 10px; overflow:auto; flex:1; min-height:0; }
+  #time { color:var(--dim); font-size:13px; margin:2px 0 8px; }
+  ol { margin:0; padding-left:22px; }
+  li { margin:0 0 7px; }
+  .watch { margin-top:9px; padding:8px 10px; border-left:3px solid var(--warn); background:#2a2220; border-radius:0 8px 8px 0; font-size:14.5px; }
+  .watch b { color:var(--warn); }
+  .note { margin-top:8px; color:var(--dim); font-size:13.5px; }
+  #nav { display:flex; gap:8px; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); }
+  #nav button { flex:1; padding:11px; font-weight:600; }
+  #next { background:var(--ok); color:#06250f; border-color:var(--ok); }
+  #next:hover { background:#63e39a; }
+  #jump { flex:0 0 auto !important; }
+  #list { display:none; position:absolute; inset:0; background:rgba(10,12,16,.96); z-index:5; overflow:auto; padding:14px; }
+  #list h2 { margin:0 0 10px; font-size:18px; }
+  #list a { display:block; padding:9px 8px; border-bottom:1px solid var(--line); color:var(--text); text-decoration:none; }
+  #list a.done { color:var(--dim); }
+  #list a.cur { color:var(--acc); font-weight:600; }
+  @media (max-width: 820px) and (orientation: portrait) {
+    #app { flex-direction:column; }
+    #tip { font-size:13px; padding:7px 9px; }
+    #panel { width:auto; height:52%; border-left:0; border-top:1px solid var(--line); }
+    #hint { display:none; }
+    h1 { font-size:18px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <canvas id="c"></canvas>
+    <div id="labels"></div>
+    <div id="tools">
+      <button id="bNames">Names</button>
+      <button id="bLay">Lay parts out</button>
+      <button id="bView">Reset view</button>
+    </div>
+    <div id="hint">Drag empty space: rotate. Pinch or wheel: zoom. Drag a part: move it. Tap a part: what it is.</div>
+    <div id="tip"></div>
+    <div id="list"></div>
+  </div>
+  <div id="panel">
+    <div id="head">
+      <div id="count"></div>
+      <div id="bar"><i></i></div>
+      <h1 id="title"></h1>
+    </div>
+    <div id="body"></div>
+    <div id="nav">
+      <button id="prev">Back</button>
+      <button id="jump">All steps</button>
+      <button id="next">Next</button>
+    </div>
+  </div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+
+/* ---------- the steps ---------- */
+const STEPS = [
+  { t:"What you are swapping", time:"",
+    cam:{ p:[34,66,104], t:[4,10,16] },
+    li:["Coming out: the old motherboard with its CPU, memory and SSD still on it, and the old cooler.",
+        "Going in: the ASUS TUF board, Ryzen 7 9800X3D, two Trident Z5 Neo sticks, the 990 Pro, and a new cooler.",
+        "Staying: the case, the power supply, the graphics card and the case fans.",
+        "Tools: one Phillips screwdriver (size 2), a bowl for screws, a flashlight, paper towel."],
+    watch:"You need a cooler before you start. The 9800X3D box has none, and the old Cooler Master only fits with its AM5 bracket kit. This guide uses the Thermalright Peerless Assassin 120 SE.",
+    note:"Tap any part to see what it is. On a phone: tap a part first, then drag it. With a mouse: just drag it." },
+
+  { t:"Save your stuff (old PC still on)", time:"20 min",
+    cam:{ p:[34,66,104], t:[4,10,16] },
+    marks:[{ on:"old", at:[-1,-1.2,0.8], text:"your Windows and files are here" }],
+    li:["Copy what you care about to a USB drive or the cloud: Documents, Desktop, Pictures, game settings.",
+        "Open a few files from the backup to check it worked. Then unplug the backup drive and keep it away from the PC.",
+        "Settings, Privacy & security, Device encryption (or BitLocker). If it is on, turn it off and let it finish.",
+        "Settings, System, Activation: it should say your licence is linked to your Microsoft account. If not, sign in there.",
+        "Settings, System, About: write down your Windows edition (Home or Pro). It was Pro when Genos looked.",
+        "Write down your Wi-Fi password and your Riot and Steam logins."],
+    watch:"The old SSD holds the only copy of your files. If it is encrypted and you have no key, it will not open in the new PC.",
+    note:"Your Windows licence came with the old board. It may not move to the new one. See the Windows step." },
+
+  { t:"Make two USB sticks (old PC still on)", time:"25 min",
+    cam:{ p:[34,66,104], t:[4,10,16] },
+    li:["Use two sticks you don't mind erasing, not your backup drive. Stick A, for the BIOS (32 GB or smaller is easiest): format it FAT32. From the ASUS support page for TUF GAMING B850M-PLUS WIFI7, download the newest BIOS and unzip it.",
+        "Run the BIOSRenamer file that came in the zip. Copy the renamed .CAP file onto stick A, not inside a folder.",
+        "Stick B, for Windows (8 GB or more): run Microsoft's Media Creation Tool for Windows 11 and point it at the stick.",
+        "Also on stick B: a folder with the ASUS LAN driver and every Wi-Fi driver listed for the new board, unzipped."],
+    watch:"Check the board name letter by letter. A BIOS file for a different TUF board will not flash.",
+    note:"Formatting erases stick A and the Media Creation Tool erases stick B. Copy the drivers onto B after the tool is done." },
+
+  { t:"Power off, open up, take photos", time:"10 min", out:["panel"],
+    cam:{ p:[-30,44,70], t:[-2,22,0] },
+    marks:[{ on:"world", at:[-22.6,6,3], text:"PSU switch to O" }],
+    li:["Shut Windows down. Flip the switch on the power supply to O. Pull the power cord and every other cable.",
+        "Hold the power button for 5 seconds. That drains what is left.",
+        "Lay the case on a table, glass side up. Undo the screws at the back edge of the glass panel, slide the glass back and lift it off. Lay it flat on a towel, never on tile or stone.",
+        "Touch bare metal on the case before you touch any part, and again each time you come back to the table.",
+        "Take photos of every plug on the board before you touch anything. Close-ups of the bottom-right corner and of the fan plugs.",
+        "Blow the dust out now, outside or by a window if you can: short bursts of canned air, can held upright. Hold each fan still while you do. No household vacuum."],
+    watch:"The photos are your map for putting the small plugs back. Take more than you think you need.",
+    note:"The model keeps the case standing so you can see inside." },
+
+  { t:"Graphics card out", time:"5 min", out:["gpu"], cout:["cGpu"],
+    cam:{ p:[6,34,60], t:[-8,20,2] },
+    marks:[{ on:"old", at:[1.5,-4,1.4], text:"slot latch" }],
+    li:["Squeeze the clip on each power plug on the card and pull it out.",
+        "Take out the screws that hold the card's metal bracket to the back of the case.",
+        "Press the small latch at the end of the slot, under the card.",
+        "Lift the card straight out. Lay it on clean cardboard, away from the table edge."],
+    watch:"The latch is hidden under the card. If the card will not lift, the latch is still shut. Don't pull harder." },
+
+  { t:"Unplug everything from the old board", time:"8 min", cout:["cCpu","c24","cFp"],
+    cam:{ p:[24,46,56], t:[-4,28,-4] },
+    marks:[{ on:"old", at:[11.5,4,1.4], text:"24-pin" }, { on:"old", at:[-8.9,11.6,1.3], text:"CPU power" }, { on:"old", at:[9.5,-11.7,0.9], text:"small case plugs" }],
+    li:["The wide 24-pin plug on the right edge: squeeze its clip, wiggle, pull.",
+        "The CPU power plug in the top-left corner: same, squeeze the clip.",
+        "The cooler's fan plug and the case fan plugs.",
+        "The small case plugs along the bottom and right edges: power button, USB, audio, lights.",
+        "Look at the big plugs you pulled. Brown or melted plastic? Stop and tell Genos."],
+    watch:"Pull the wide blue USB plug straight up. Tilted, it bends the pins.",
+    note:"The loose red plug in your case is a spare graphics-power plug. Leave it alone." },
+
+  { t:"Old cooler off", time:"5 min", out:["oldCooler"],
+    cam:{ p:[10,48,58], t:[-11,30,2] },
+    li:["Loosen its screws a little at a time, going corner to opposite corner.",
+        "Twist the cooler gently left and right. That breaks the grip of the old paste.",
+        "Lift it off and set it down on paper towel. The old paste smears on everything.",
+        "Leave the old cooler's brackets on the old board. Nothing from the Intel mount is used on the new one."],
+    watch:"Don't pull straight up without twisting first. Old paste can hold on hard.",
+    note:"If yours has two tubes going to a radiator instead of a metal tower, stop and tell Genos." },
+
+  { t:"Old board out", time:"8 min", out:["oldBoard","ioShield"],
+    cam:{ p:[44,52,80], t:[8,18,0] },
+    marks:[{ on:"world", at:[-22.6,33.5,-5], text:"old metal plate: take it out" }],
+    li:["Take out every screw that holds the board. Count them into the bowl.",
+        "If a metal plate for the old cooler falls loose behind the board, catch it and keep it with the old board.",
+        "Lift the board out by its edges. The CPU, memory and SSD stay on it.",
+        "If a thin metal plate stays behind at the back of the case, push it inward until it pops out. Its edges are sharp.",
+        "Lay the old board on a box, away from your work."],
+    watch:"The old SSD on that board still holds your files. Don't give the board away until you have copied them." },
+
+  { t:"Check the standoffs, clean the case", time:"8 min",
+    cam:{ p:[22,40,62], t:[-6,24,-6] },
+    marks:[{ on:"world", at:[-19.8,39,-7.3], text:"standoff" }],
+    li:["Standoffs are the small brass posts the board was screwed onto.",
+        "Hold the new board, still in its bag, over them. Every post must sit under a hole in the board.",
+        "Unscrew any post that has no hole above it. Add one where a hole has no post.",
+        "Wipe out the rest of the dust and clean the filters. Finish this before you unpack anything."],
+    watch:"A post with no hole above it touches the back of the new board and can short it." },
+
+  { t:"New CPU into the socket", time:"3 min", in:["cpu"],
+    cam:{ p:[-12,38,56], t:[-19,2,22] },
+    marks:[{ on:"board", at:[-4.6,2.9,0.7], text:"match the triangles" }],
+    li:["Lay the new board on top of its cardboard box.",
+        "Push the metal lever down and out, then lift it. Flip the metal frame open.",
+        "Hold the CPU by its edges. Line its small gold triangle up with the triangle on the socket.",
+        "Lower it straight down. No pushing.",
+        "Close the frame and press the lever back down. It takes real force. The black cover pops off by itself: keep it."],
+    watch:"Never touch the pins in the socket and never slide the CPU sideways. Bent pins are the one mistake that is hard to undo." },
+
+  { t:"Memory into slots A2 and B2", time:"2 min", in:["ram1","ram2"],
+    cam:{ p:[10,30,50], t:[-6,3,22] },
+    marks:[{ on:"board", at:[5.4,12.3,1.2], text:"A2" }, { on:"board", at:[7.0,12.3,1.2], text:"B2" }],
+    li:["Count from the CPU: use slot 2 and slot 4. The board prints their names (A2, B2).",
+        "Open the latch at the end of each slot.",
+        "Match the notch in the stick with the bump in the slot. It only fits one way.",
+        "Press down hard on both ends until the latch clicks shut."],
+    watch:"Half-seated memory is the #1 reason a new PC shows no picture. If the latch did not click, it is not in.",
+    note:"The old DDR4 sticks do not fit this board. Leave them on the old one." },
+
+  { t:"New SSD under the top heatsink", time:"5 min", in:["ssd"],
+    cam:{ p:[-4,30,48], t:[-13,2,27] },
+    marks:[{ on:"board", at:[-1,-1.2,1.3], text:"M.2_1" }],
+    li:["Unscrew the long metal heatsink between the CPU and the big graphics slot (M.2_1). Lift it off.",
+        "990 Pro with chips on one side only (the 1 TB and 2 TB are): if the box has a spare M.2 rubber, fit it on the board under where the SSD will lie, as the ASUS leaflet shows. Never in the connector. Chips on both sides, or not sure: skip it.",
+        "Slide the 990 Pro into the connector at an angle, sticker facing up. The sticker stays on.",
+        "Press the far end down until the M.2 Q-Latch holds it (it snaps or turns over the SSD's end).",
+        "Peel the plastic film off the pad under the heatsink. Screw the heatsink back on."],
+    watch:"Leave the old SSD out for now. With both in, Windows setup can put its start-up files on the wrong one." },
+
+  { t:"New board into the case", time:"8 min", in:["board"],
+    cam:{ p:[22,40,62], t:[-6,24,0] },
+    li:["Lower the board in, ports first, so they sit in the opening at the back.",
+        "This board's metal port plate is already fixed to it. You don't need the old one.",
+        "Put a screw in every hole that has a post under it. Snug, not tight."],
+    watch:"If a screw hole does not line up, don't force it. Lift the board and check the posts again." },
+
+  { t:"Two power plugs: CPU and 24-pin", time:"5 min", cin:["cCpu","c24"],
+    cam:{ p:[14,54,50], t:[-6,32,-4] },
+    marks:[{ on:"board", at:[-8.9,11.6,1.3], text:"CPU power, 8-pin" }, { on:"board", at:[11.5,4,1.4], text:"24-pin" }],
+    li:["CPU plug, top-left corner: the cable marked CPU, which splits into two halves of 4. Hold both halves together and push them into the 8-hole socket marked CPU_12V_1 until it clicks. Never just one half. One is enough, ASUS says; leave CPU_12V_2 empty if you have only one.",
+        "24-pin, right edge: line up the clip with the tab, push with your thumb until it snaps.",
+        "Both need a firm push. If a plug won't go, check its shape matches the socket. Never force a different plug."],
+    watch:"The red plugs are for the graphics card (marked PCI-E or VGA). They look like the CPU plug but are keyed differently. Never force one into the CPU socket.",
+    note:"Do the CPU plug now. Once the cooler is on, you can't reach that corner." },
+
+  { t:"Update the BIOS with stick A", time:"10 min", in:["usb"],
+    cam:{ p:[-62,38,22], t:[-20,29,-4] },
+    marks:[{ on:"world", at:[-23.4,31,-5.2], text:"USB port marked BIOS" }],
+    li:["Plug in the power cord and flip the power supply switch to I. Don't press the case's power button.",
+        "Put stick A into the USB port at the back that is marked BIOS.",
+        "Hold the BIOS FlashBack button at the back for 3 seconds, until its light blinks three times. The button beside it is Clear CMOS: not that one.",
+        "Wait until the light goes out by itself. That takes a few minutes.",
+        "Flip the switch back to O, pull the cord, take the stick out."],
+    watch:"Don't cut the power while the light blinks. And keep your hands off the case's power button: there is no cooler on the CPU yet.",
+    note:"Light blinks for about 5 seconds and then stays on? It did not take. Switch the power supply off to clear it. Check the stick is FAT32, the file was renamed by BIOSRenamer and sits outside any folder, and the port is the one marked BIOS, then try again. If it still fails, switch the power supply to O, pull the cord and carry on: the board starts this CPU as shipped, and you can update later from inside the BIOS." },
+
+  { t:"New cooler: bracket, paste, heatsink", time:"12 min", in:["cooler"], out:["usb"],
+    cam:{ p:[10,48,58], t:[-11,30,2] },
+    marks:[{ on:"board", at:[-2.5,5,1.4], text:"paste here" }],
+    li:["Take the middle fan off the cooler if it came clipped on. The two screws you need are between the towers.",
+        "Unscrew the two black plastic clips above and below the CPU (4 screws). Keep the metal plate on the back of the board.",
+        "Fit the cooler's AMD spacers and two metal bars, as on the AMD page of its sheet. Check first that they let the fans blow toward the back of the case, as in the model.",
+        "Peel the clear film off the bottom of the cooler.",
+        "Squeeze a pea-size dot of paste on the middle of the CPU.",
+        "Set the heatsink on. Tighten its two spring screws a few turns each, back and forth, until both stop."],
+    watch:"The film on the cooler base. Left on, the CPU overheats within seconds of load." },
+
+  { t:"Cooler fans", time:"5 min", in:["fanMid","fanFront"],
+    cam:{ p:[14,50,52], t:[-9,32,2] },
+    marks:[{ on:"board", at:[1.5,11.8,0.9], text:"CPU_FAN" }],
+    li:["Clip one fan between the two towers, and one on the memory side.",
+        "Both must blow toward the back of the case. The arrow on the fan's edge shows the direction.",
+        "Slide the memory-side fan up a few millimetres if it touches the memory.",
+        "Plug one fan into CPU_FAN and the other into CPU_OPT, both on the top edge of the board (ASUS's way for two fans). Or join them with the cooler's Y-cable into CPU_FAN."],
+    watch:"Hold the glass panel in place for a second. If the raised fan touches it, take that fan off and clip it on the back of the rear tower instead, still blowing toward the back." },
+
+  { t:"Small case plugs back on", time:"12 min", cin:["cFp"],
+    cam:{ p:[22,26,46], t:[-2,18,-4] },
+    marks:[{ on:"board", at:[9.5,-11.7,0.9], text:"front panel pins" }, { on:"board", at:[11.6,-1,0.9], text:"USB" }, { on:"board", at:[-9,-11.7,0.9], text:"audio" }],
+    li:["Power button and light: on the pins in the bottom-right corner. Go by the tiny print on the new board, not by where they sat on the old one.",
+        "The wide blue USB plug and the USB-C plug, if your case has one: both go on the right edge. Each fits only one socket.",
+        "HD Audio plug: bottom-left corner.",
+        "Case fans: into CHA_FAN1, 2 or 3. If your photo shows them on a hub or on a flat power plug, put them back the same way.",
+        "Fan lights with a 3-pin plug go on a header marked ADD_GEN 2 (top-right corner). Never on a fan socket."],
+    watch:"The power-button plug is the one that matters. On the wrong pins, the button does nothing.",
+    note:"Where the labels sit in this model is approximate. The print on your board is the truth." },
+
+  { t:"Graphics card back in", time:"6 min", in:["gpu"], cin:["cGpu"],
+    cam:{ p:[6,34,60], t:[-8,20,2] },
+    marks:[{ on:"board", at:[-3.5,-4,1.3], text:"top long slot" }],
+    li:["Push the card straight into the top long slot until its latch clicks.",
+        "Screw its bracket to the back of the case.",
+        "Push the power plugs back into every socket on the card until they click. Use the cables marked PCI-E, two separate ones if your power supply has them."],
+    watch:"Every power socket on the card filled, each plug all the way in. With one missing, the screen stays black." },
+
+  { t:"First start and BIOS", time:"10 min",
+    cam:{ p:[36,44,62], t:[-2,22,0] },
+    marks:[{ on:"world", at:[-22.8,22.3,-1], text:"monitor cable goes here" }],
+    li:["Cord still out: if the old PC had a second drive on a SATA cable, unplug that cable for now, so the 990 Pro is the only drive. Keep the backup drive unplugged too.",
+        "Leave the glass off. Plug the monitor into the graphics card, not the motherboard. Add keyboard, mouse, stick B and the power cord.",
+        "Switch the power supply to I and press the power button.",
+        "The screen can stay black for a few minutes. That is normal the first time: the board is testing the memory.",
+        "When the logo shows, tap Del (or F2) to open the BIOS.",
+        "Check it lists the 9800X3D, 32 GB (both sticks) and the 990 Pro, and a CPU temperature around 35 to 55 °C."],
+    watch:"Don't switch it off during the black screen. Still nothing after 10 minutes? Look at the four tiny lights top-right on the board (CPU red, DRAM yellow, VGA white, BOOT green). The one that stays lit is a clue, not proof: check the monitor input, the graphics card's power plugs, the CPU plug and both memory latches first. Switch off and pull the cord before you touch anything. BOOT lit only means it found nothing to start from yet, which is normal before Windows.",
+    note:"CPU temperature climbing past 80 °C in the BIOS means the cooler is not sitting right, or its film is still on." },
+
+  { t:"Windows and drivers", time:"45 min",
+    cam:{ p:[36,44,62], t:[-2,22,0] },
+    li:["Restart with stick B in, tap F8 and pick the UEFI entry for the stick. Install Windows onto the 990 Pro. If you can't tell which drive that is, stop and ask Genos. Don't delete anything.",
+        "Asked for a product key? Pick 'I don't have a product key', then the edition you wrote down.",
+        "No internet during setup? Choose Install driver and browse to the LAN or Wi-Fi folder on stick B.",
+        "Then install the AMD chipset driver (amd.com) and the NVIDIA driver (nvidia.com).",
+        "Settings, System, Activation, Troubleshoot, 'I changed hardware on this device recently'. Sign in and pick your old PC."],
+    watch:"Activation may be refused: your licence came with the old board. Windows still works without it, with a watermark. Tell Genos if that happens.",
+    note:"Push the Wi-Fi antenna's two plugs onto the gold posts at the back first. They click on." },
+
+  { t:"Finish: memory speed, old files, close up", time:"20 min", in:["panel"],
+    cam:{ p:[-48,40,52], t:[-6,22,0] },
+    li:["Use Windows for a bit at default settings first. Then restart, tap Del, press F7, open Ai Tweaker. Set Ai Overclock Tuner to EXPO I. Press F10 to save. The next start can be black for a minute or two.",
+        "Still no picture 10 minutes after EXPO? Turn the PC off, switch the power supply to O and pull the cord. Press the Clear CMOS button at the back (not FlashBack) for a few seconds. Plug back in and start: the BIOS is back to default.",
+        "In Windows: Settings, Display, Advanced display. Set the refresh rate to the monitor's highest.",
+        "Your old files: copy them from your backup. Missing something? Shut down, switch the power supply to O, put the old SSD in the new board's second M.2 slot, and copy from it. If the old Windows starts instead, tap F8 at start-up and pick the 990 Pro.",
+        "Put the glass panel back on.",
+        "Play a match. If Valorant asks for Secure Boot: BIOS, Boot, Secure Boot, set OS Type to Windows UEFI mode. Still refused? Same menu, Key Management, Install Default Secure Boot Keys."],
+    watch:"Erase the old SSD before you give the old parts away. Until then it still has your files and logins on it.",
+    note:"Without EXPO the memory runs at 4800 instead of 6000. Done. Go play." }
+];
+
+/* ---------- three.js scene ---------- */
+const canvas = $("#c"), view = $("#view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x12151a);
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 600);
+const controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.12;
+controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 12; controls.maxDistance = 260;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x30343c, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(40, 80, 60); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xbcd0ff, 0.3); fill.position.set(-50, 30, -20); scene.add(fill);
+
+function mat(c, o) { return new THREE.MeshStandardMaterial(Object.assign({ color:c, roughness:0.62, metalness:0.2 }, o || {})); }
+function box(w, h, d, c, x, y, z, o) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, o)); m.position.set(x||0, y||0, z||0); return m; }
+function cyl(r, h, c, x, y, z, axis, o) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), mat(c, o));
+  m.position.set(x||0, y||0, z||0);
+  if (axis === "z") m.rotation.x = Math.PI/2; else if (axis === "x") m.rotation.z = Math.PI/2;
+  return m;
+}
+function G() { const g = new THREE.Group(); for (const k of arguments) g.add(k); return g; }
+
+/* a fan whose axis is local z */
+function fan(size, th, col) {
+  const g = new THREE.Group(), e = 0.7, c = col || 0x24272c;
+  g.add(box(size, e, th, c, 0, size/2 - e/2, 0), box(size, e, th, c, 0, -size/2 + e/2, 0),
+        box(e, size, th, c, size/2 - e/2, 0, 0), box(e, size, th, c, -size/2 + e/2, 0, 0));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(size*0.46, size*0.035, 8, 36), mat(c)); g.add(ring);
+  g.add(cyl(size*0.15, th*0.8, 0x3a3f47, 0, 0, 0, "z"));
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2, b = box(size*0.3, size*0.13, th*0.18, 0x565d68);
+    b.position.set(Math.cos(a)*size*0.29, Math.sin(a)*size*0.29, 0);
+    b.rotation.set(0.45, 0, a + 0.5); g.add(b);
+  }
+  return g;
+}
+
+/* table */
+const table = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat(0x1a1e25, { roughness:1, metalness:0 }));
+table.rotation.x = -Math.PI/2; table.position.y = -0.02; scene.add(table);
+const grid = new THREE.GridHelper(400, 80, 0x2a303a, 0x21262e); scene.add(grid);
+
+/* case (Lancool 205M style: power supply under a cover at the bottom). x: back(-) to front(+), y: up, z: toward the open side */
+const caseG = new THREE.Group(); scene.add(caseG);
+(function buildCase() {
+  const dark = 0x2b2f36;
+  caseG.add(box(45, 0.4, 22, dark, 0, 1.7, 0));                                   // floor
+  caseG.add(box(45, 0.4, 22, dark, 0, 44.8, 0, { transparent:true, opacity:0.45 })); // top mesh
+  caseG.add(box(0.4, 43, 22, dark, -22.3, 23.2, 0));                              // back
+  caseG.add(box(0.4, 43, 22, 0x3a3f47, 22.3, 23.2, 0, { transparent:true, opacity:0.28 })); // front mesh
+  caseG.add(box(45, 43, 0.4, 0x30353d, 0, 23.2, -8));                             // board tray
+  caseG.add(box(44, 0.4, 19, dark, 0, 12.6, 1.5));                                // cover over the power supply
+  caseG.add(box(44, 10.6, 0.3, dark, 0, 7.2, 10.8, { transparent:true, opacity:0.35 })); // its side, see-through
+  caseG.add(box(15, 8.6, 14, 0x15171a, -14, 6.3, 0), box(0.3, 2, 3, 0xd9dde3, -22.6, 6, 3)); // power supply and its switch
+  for (const x of [-20, 20]) for (const z of [-9, 9]) caseG.add(box(3, 1.5, 2, 0x16181c, x, 0.75, z));
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(45, 43.5, 22)), new THREE.LineBasicMaterial({ color:0x7d8796 }));
+  edges.position.set(0, 23.25, 0); caseG.add(edges);
+  for (const y of [21, 35.5]) {                                                    // front fans, lit red
+    const f = fan(14, 2.5); f.rotation.y = Math.PI/2; f.position.set(20.6, y, 0);
+    f.traverse(m => { if (m.isMesh) { m.material.emissive = new THREE.Color(0xff2a1a); m.material.emissiveIntensity = 0.45; } });
+    caseG.add(f);
+  }
+  // brass standoffs on the tray, where a micro-ATX board has its holes (positions approximate)
+  for (const [x, y] of [[-10.5, 10.5], [5, 10.5], [10.5, 10.5], [-10.5, -5], [5, -5], [10.5, -5], [5, -11], [10.5, -11]])
+    caseG.add(cyl(0.45, 0.5, 0xd9a520, x - 9.3, y + 28.5, -7.6, "z", { metalness:0.8, roughness:0.3 }));
+  // rear slots, drawn as lighter strips
+  for (let i = 0; i < 4; i++) caseG.add(box(0.5, 1.4, 11, 0x565d68, -22.3, 24.6 - i*2.1, -1.5));
+  // the spare graphics-power plug that hangs loose in this PC
+  const sp = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[7, 12.8, -6], [7.5, 24, -6.6], [6, 33, -5], [4.5, 35.5, -2.5]].map(p => new THREE.Vector3(...p))), 24, 0.4, 8), mat(0x101114, { roughness:0.8 }));
+  caseG.add(sp, box(1.6, 1.2, 1, 0xd0281c, 4.2, 36, -2.1));
+})();
+
+/* board position inside the case; board-local axes equal world axes there */
+const BOARD_IN = new THREE.Vector3(-9.3, 28.5, -7.5);
+const b2w = (x, y, z) => [x + BOARD_IN.x, y + BOARD_IN.y, z + BOARD_IN.z];
+
+/* a motherboard: origin at the centre of its top surface, parts stick out along +z */
+function buildBoard(g, o) {
+  const hs = o.hs, acc = o.acc, plug = 0xd9dde3;
+  g.add(box(24.4, 24.4, 0.3, o.pcb, 0, 0, -0.15));
+  g.add(box(4.8, 4.8, 0.45, 0x8f969f, -2.5, 5, 0.22));                 // socket
+  g.add(box(3.6, 3.6, 0.5, 0x2a2d33, -2.5, 5, 0.25));
+  [4.6, 5.4, 6.2, 7.0].forEach((x, i) => g.add(box(0.6, 13.6, 0.7, i % 2 ? 0x9aa2ad : 0x30343b, x, 5, 0.35)));  // memory slots
+  g.add(box(3.2, 14, 3.6, hs, -10.6, 4.6, 1.8), box(0.3, 14, 3.7, acc, -9.1, 4.6, 1.8));   // rear ports cover
+  g.add(box(2.2, 8.6, 2.3, hs, -7.3, 5.4, 1.15));                                          // heatsinks round the CPU
+  if (!o.old) g.add(box(8, 1.9, 2.1, hs, -2.5, 10.4, 1.05));
+  g.add(box(1.2, 1, 1.1, plug, -9.6, 11.6, 0.55), box(1.2, 1, 1.1, plug, -8.2, 11.6, 0.55)); // CPU power
+  g.add(box(1, 5.6, 1.2, plug, 11.5, 4, 0.6));                          // 24-pin
+  g.add(box(9.2, 0.8, 1.1, 0x9aa2ad, -3.5, -4, 0.55), box(9.2, 0.8, 1.1, 0x4a5059, -3.5, -10, 0.55)); // long slots
+  g.add(box(0.7, 1.1, 1.2, 0x30343b, 1.5, -4, 0.6));                    // latch at the end of the top slot
+  g.add(box(8.6, 2.5, 0.14, 0x101215, -1, -1.2, 0.07));                 // M.2_1 bed
+  g.add(box(6, 4.6, 0.8, hs, 6.6, -6.8, 0.4), box(6, 0.3, 0.85, acc, 6.6, -4.7, 0.42)); // lower heatsink
+  g.add(box(1.6, 0.5, 0.6, plug, 9.5, -11.7, 0.3), box(0.9, 0.4, 0.6, plug, 1.5, 11.8, 0.3),
+        box(0.6, 1.2, 0.6, plug, 11.6, -1, 0.3), box(1.4, 0.5, 0.6, plug, -9, -11.7, 0.3));
+  g.add(cyl(1, 0.3, 0xc9ced6, 2.5, -7.5, 0.15, "z"));                   // battery
+  if (o.old) {                                                          // the old CPU and memory stay on it
+    g.add(box(3.4, 3.8, 0.35, 0xc8cdd4, -2.5, 5, 0.6, { metalness:0.7, roughness:0.35 }));
+    for (const x of [5.4, 7.0]) g.add(box(0.7, 13.3, 3.6, 0x17191d, x, 5, 2.5), box(0.74, 13.3, 0.4, 0x6b7482, x, 5, 4.2));
+  }
+}
+const boardG = new THREE.Group(), oldBoardG = new THREE.Group(); scene.add(boardG, oldBoardG);
+buildBoard(boardG, { pcb:0x1b1e23, hs:0x3d434c, acc:0xf2c200 });
+buildBoard(oldBoardG, { pcb:0x22262b, hs:0xaeb4bc, acc:0xe8ebef, old:true });
+
+/* ---------- parts ---------- */
+const PARTS = {}, CABLES = {};
+function addPart(id, name, info, parent, obj, inPos, outPos, o) {
+  o = o || {};
+  const p = { id, name, info, obj, parent,
+    inPos:new THREE.Vector3(...inPos), outPos:new THREE.Vector3(...outPos),
+    inQ:new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.inRot || [0,0,0]))),
+    outQ:new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.outRot || o.inRot || [0,0,0]))),
+    start:!!o.start, fixed:!!o.fixed, stateAt:[], delay:o.delay || 0, wait:0, free:false, isIn:false, mats:[] };
+  obj.traverse(m => { if (m.isMesh) { m.userData.part = p; p.mats.push(m.material); } });
+  parent.add(obj); obj.position.copy(p.outPos); obj.quaternion.copy(p.outQ);
+  PARTS[id] = p; return p;
+}
+const FLAT = [-Math.PI/2, 0, 0];
+
+// the two boards: a board in the case is screwed down
+addPart("oldBoard", "Old motherboard: ASUS PRIME Z690M-PLUS D4", "Comes out with the old CPU (i9-14900K) and the old memory still on it. None of them fit the new board.",
+  scene, oldBoardG, BOARD_IN.toArray(), [45, 0.5, 2], { outRot:FLAT, start:true, fixed:true });
+addPart("board", "New motherboard: ASUS TUF B850M-PLUS WIFI7", "Everything plugs into this. Put the CPU, memory and SSD on it outside the case first.",
+  scene, boardG, BOARD_IN.toArray(), [-12, 0.5, 27], { outRot:FLAT, fixed:true });
+
+// old SSD: stays on the old board
+addPart("oldSsd", "Old SSD: WD SN570 1 TB", "Your current Windows and all your files are on this. Keep it until you have copied them, and erase it before you give it away.", oldBoardG,
+  G(box(8, 2.2, 0.25, 0x1d4fa3, 0, 0, 0.125), box(5.5, 1.8, 0.05, 0xe9e9e9, 0.6, 0, 0.27), box(0.5, 2.2, 0.2, 0xd9a520, -4.1, 0, 0.1)),
+  [-1, -1.2, 0.2], [-1, -1.2, 0.2], { start:true });
+
+// old cooler: one tower with one fan; origin at the centre of its base
+(function () {
+  const g = new THREE.Group(), fin = { metalness:0.75, roughness:0.35 }, cu = { metalness:0.8, roughness:0.3 };
+  g.add(box(4, 4, 1.2, 0xb87333, 0, 0, 0.6, cu));
+  for (const py of [-3.6, -1.2, 1.2, 3.6]) g.add(cyl(0.3, 14, 0xb87333, 0, py, 8.2, "z", cu));
+  for (let z = 4.2; z < 15.3; z += 0.9) g.add(box(5, 12, 0.2, 0xbfc5cd, 0, 0, z, fin));
+  g.add(box(5, 12, 0.5, 0x17191d, 0, 0, 15.5));
+  const f = fan(12, 2.5, 0x202328); f.rotation.y = Math.PI/2; f.position.set(3.8, 0, 9.6); g.add(f);
+  addPart("oldCooler", "Old cooler: Cooler Master", "Comes off the old CPU. It only fits the new board with Cooler Master's AM5 bracket kit, so this guide uses a new one.", scene, g,
+    b2w(-2.5, 5, 1.05), [44, 0, 28], { outRot:FLAT, start:true });
+})();
+
+// old I/O plate
+addPart("ioShield", "Old I/O plate", "Thin metal plate that framed the old board's ports. The new board has its own built in, so this one comes out.", scene,
+  box(0.25, 13, 4.2, 0xd5dae0, 0, 0, 0, { metalness:0.7, roughness:0.35 }), [-22.05, 33.5, -5], [38, 0.3, -17], { outRot:[0, 0, Math.PI/2], start:true });
+
+// CPU
+(function () {
+  const g = G(box(4, 4, 0.25, 0x2f6b3a, 0, 0, 0.125), box(3.3, 3.3, 0.3, 0xc8cdd4, 0, 0, 0.4, { metalness:0.7, roughness:0.35 }));
+  const tri = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.5, 3), mat(0xffb020)); tri.rotation.x = Math.PI/2; tri.position.set(-1.75, -1.75, 0.3); g.add(tri);
+  addPart("cpu", "New CPU: Ryzen 7 9800X3D", "The processor. Hold it by the edges; the gold triangle marks the corner that matches the socket.", boardG, g, [-2.5, 5, 0.5], [-17, 5, 0.3]);
+})();
+// memory
+function ramStick() { return G(box(0.7, 13.3, 4.4, 0x17191d, 0, 0, 2.2), box(0.74, 13.3, 0.5, 0x8b939e, 0, 0, 4.2), box(0.74, 4, 1.2, 0xb9382c, 0, 0, 2.4)); }
+addPart("ram1", "New memory 1: Trident Z5 Neo 16 GB", "Goes in slot A2, the 2nd slot from the CPU.", boardG, ramStick(), [5.4, 5, 0.7], [-16, -6, 0.3]);
+addPart("ram2", "New memory 2: Trident Z5 Neo 16 GB", "Goes in slot B2, the 4th slot from the CPU.", boardG, ramStick(), [7.0, 5, 0.7], [-18.5, -6, 0.3], { delay:0.6 });
+// SSD and its heatsink
+addPart("ssd", "New SSD: Samsung 990 Pro 2 TB", "Your new drive. Windows and games go here. It sits in the M.2_1 slot.", boardG,
+  G(box(8, 2.2, 0.25, 0x0e0f11, 0, 0, 0.125), box(5.5, 1.8, 0.05, 0xe9e9e9, 0.6, 0, 0.27), box(0.5, 2.2, 0.2, 0xd9a520, -4.1, 0, 0.1)),
+  [-1, -1.2, 0.2], [16, -24, 0.3]);
+addPart("m2hs", "M.2 heatsink (comes on the new board)", "Metal cover that cools the SSD. Peel the film from the pad underneath before it goes back on.", boardG,
+  G(box(8.8, 2.6, 0.6, 0x3d434c, 0, 0, 0.3), box(8.8, 0.25, 0.65, 0xf2c200, 0, -1.1, 0.32)),
+  [-1, -1.2, 0.55], [-1, -1.2, 0.55], { start:true });
+// it is on the board from the start, and lifts off only while the SSD goes in
+PARTS.m2hs.liftPos = new THREE.Vector3(-1, 1.6, 5);
+
+// new cooler body: origin at the centre of its base
+(function () {
+  const g = new THREE.Group(), fin = { metalness:0.75, roughness:0.35 };
+  g.add(box(4, 4, 1, 0xb87333, 0, 0, 0.5, { metalness:0.8, roughness:0.3 }));
+  g.add(box(11, 3.4, 0.7, 0xb87333, 0, 0, 1.35, { metalness:0.8, roughness:0.3 }));
+  for (const tx of [-3.375, 3.375]) {
+    for (const py of [-3.6, -1.2, 1.2, 3.6]) g.add(cyl(0.3, 14, 0xb87333, tx, py, 8.4, "z", { metalness:0.8, roughness:0.3 }));
+    for (let z = 4.6; z < 15.5; z += 0.9) g.add(box(4.25, 12.5, 0.2, 0xbfc5cd, tx, 0, z, fin));
+    g.add(box(4.25, 12.5, 0.4, 0x17191d, tx, 0, 15.7));
+  }
+  addPart("cooler", "New cooler: Peerless Assassin 120 SE", "Two metal towers that carry heat away from the CPU. Peel the film off its base first.", scene, g,
+    b2w(-2.5, 5, 1.05), [9, 0, 21], { outRot:FLAT });
+})();
+function coolerFan() { const w = new THREE.Group(), f = fan(12, 2.5, 0x202328); f.rotation.y = Math.PI/2; w.add(f);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.6, 12), mat(0x4cd787)); arrow.rotation.z = Math.PI/2; arrow.position.set(-0.4, 6.9, 0); w.add(arrow); return w; }
+addPart("fanMid", "Cooler fan (middle)", "Sits between the two towers. Blows toward the back of the case; the green arrow shows the way.", scene, coolerFan(),
+  b2w(-2.5, 5, 11.05), [8, 1.3, 38], { outRot:[0, 0, Math.PI/2] });
+addPart("fanFront", "Cooler fan (memory side)", "Clips on the tower next to the memory. Slide it up a little if it touches the memory.", scene, coolerFan(),
+  b2w(4.25, 5, 11.6), [23, 1.3, 38], { outRot:[0, 0, Math.PI/2], delay:0.7 });
+
+// graphics card: origin at its centre, drawn as it sits in the case
+(function () {
+  const g = G(box(23.6, 4, 12.6, 0x1c1e22, 0, -0.5, 0), box(23.6, 0.3, 12.6, 0x2e3238, 0, 2.35, 0),
+              box(0.25, 5, 12.2, 0xc8cdd4, -11.9, 0, 0, { metalness:0.7, roughness:0.4 }),
+              box(8.6, 0.25, 0.9, 0xd9a520, -4, 2.1, -6.7), box(3.4, 1.1, 0.7, 0x565d68, 3, 1.4, 6.5));
+  for (const x of [-5.4, 5.4]) { const f = fan(10, 0.5, 0x33373e); f.rotation.x = Math.PI/2; f.position.set(x, -2.6, 0); g.add(f); }
+  addPart("gpu", "Graphics card: MSI RTX 3070 Ti", "Draws the game. It comes out so the board can, and goes back in the top long slot. The monitor plugs into it.", scene, g,
+    b2w(-0.7, -6.2, 7.2), [-14, 3, 56], { start:true });
+})();
+
+// USB stick for the BIOS update
+addPart("usb", "USB stick A (BIOS file)", "Holds the renamed BIOS file. It goes into the port marked BIOS at the back, only for the update.", scene,
+  G(box(3.4, 0.7, 1.4, 0x2f7de1, -0.9, 0, 0), box(1.4, 0.5, 1.1, 0xc8cdd4, 1.5, 0, 0, { metalness:0.7, roughness:0.4 })),
+  [-24.6, 31, -5.2], [-38, 0.4, 44]);
+
+// glass side panel
+addPart("panel", "Side panel (glass)", "Comes off first and goes back on last, once everything works.", scene,
+  box(45, 43, 0.3, 0x9fc4e8, 0, 0, 0, { transparent:true, opacity:0.16, roughness:0.1 }), [0, 23.2, 11.1], [-52, 0.3, -6], { outRot:[-Math.PI/2, 0, 0], start:true });
+
+// cables: simple tubes
+function cable(id, pts, color, r) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, r || 0.45, 8), mat(color, { roughness:0.8 }));
+  m.visible = false; scene.add(m); CABLES[id] = { mesh:m, start:true, stateAt:[] };
+}
+cable("cCpu", [[4.5, 12.8, -7.2], [4.8, 28, -7.2], [4.5, 42.6, -7.1], [-14, 42.8, -7.1], b2w(-8.9, 11.6, 1.2)], 0x101114);
+cable("c24",  [[9, 12.8, -7], [9, 22, -7], [6, 32, -6.8], b2w(11.5, 4, 1.3)], 0x101114, 0.7);
+cable("cFp",  [[20, 41, -7.3], [17, 20, -7.3], [10, 15.2, -7.3], b2w(9.5, -12.4, 0.6), b2w(9.5, -11.7, 0.7)], 0x6b7482, 0.3);
+cable("cGpu", [[3, 12.8, 5], [2, 18, 8.6], [-3, 23.5, 9.4], b2w(2.3, -4.8, 14.3)], 0x101114, 0.55);
+
+/* what is in place at each step: start from how the PC is now, then replay the steps */
+for (const x of Object.values(PARTS).concat(Object.values(CABLES))) x.cur = x.start;
+STEPS.forEach((s, i) => {
+  (s.in || []).forEach(id => { PARTS[id].cur = true; });
+  (s.out || []).forEach(id => { PARTS[id].cur = false; });
+  (s.cin || []).forEach(id => { CABLES[id].cur = true; });
+  (s.cout || []).forEach(id => { CABLES[id].cur = false; });
+  for (const x of Object.values(PARTS).concat(Object.values(CABLES))) x.stateAt[i] = x.cur;
+  if ((s.in || []).indexOf("ssd") >= 0) PARTS.m2hs.liftStep = i;
+});
+
+/* ---------- labels ---------- */
+const labelsEl = $("#labels");
+let marks = [];      // { el, obj }
+function clearMarks() { marks.forEach(m => { m.el.remove(); m.obj.parent && m.obj.parent.remove(m.obj); m.obj.geometry.dispose(); m.obj.material.dispose(); }); marks = []; }
+function addMark(parent, at, text) {
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), new THREE.MeshBasicMaterial({ color:0xffb020, depthTest:false, transparent:true }));
+  dot.renderOrder = 10; dot.position.set(...at); parent.add(dot);
+  const el = document.createElement("div"); el.className = "lab"; el.textContent = text; labelsEl.appendChild(el);
+  marks.push({ el, obj:dot });
+}
+const nameLabels = Object.values(PARTS).map(p => {
+  const el = document.createElement("div"); el.className = "lab name"; el.textContent = p.name.split(":")[0]; el.style.display = "none"; labelsEl.appendChild(el);
+  return { el, obj:p.obj };
+});
+let showNames = false;
+const v3 = new THREE.Vector3();
+function placeLabel(el, obj) {
+  obj.getWorldPosition(v3); v3.project(camera);
+  if (v3.z > 1) { el.style.display = "none"; return; }
+  el.style.display = "";
+  el.style.left = ((v3.x + 1) / 2 * view.clientWidth) + "px";
+  el.style.top = ((1 - v3.y) / 2 * view.clientHeight) + "px";
+}
+
+/* ---------- step logic ---------- */
+let step = 0, layOut = false, camAnim = null, selected = null, stepAt = 0;
+function isIn(p) { return !layOut && p.stateAt[step]; }
+function applyStep(moveCam) {
+  const now = performance.now(), cur = STEPS[step].in || [];
+  for (const p of Object.values(PARTS)) {
+    const want = isIn(p);
+    if (want !== p.isIn || p.free) p.wait = now + (want && cur.indexOf(p.id) >= 0 ? p.delay * 1000 : 0);
+    p.isIn = want; p.free = false;
+  }
+  for (const c of Object.values(CABLES)) c.mesh.visible = !layOut && c.stateAt[step];
+  clearMarks();
+  const s = STEPS[step];
+  if (!layOut) (s.marks || []).forEach(m => addMark(m.on === "board" ? boardG : m.on === "old" ? oldBoardG : scene, m.at, m.text));
+  if (moveCam) flyTo(s.cam);
+  hideTip();
+}
+function flyTo(cam) {
+  const t = new THREE.Vector3(...cam.t), p = new THREE.Vector3(...cam.p);
+  const aspect = view.clientWidth / Math.max(1, view.clientHeight);
+  const k = aspect < 1.25 ? Math.min(1.9, 1.25 / aspect) : 1;        // narrow screen: step back
+  p.sub(t).multiplyScalar(k).add(t);
+  camAnim = { p0:camera.position.clone(), t0:controls.target.clone(), p1:p, t1:t, start:performance.now(), dur:900 };
+}
+function renderPanel() {
+  const s = STEPS[step];
+  $("#count").textContent = step === 0 ? "Before you start" : "Step " + step + " of " + (STEPS.length - 1) + (s.time ? "  ·  about " + s.time : "");
+  $("#bar i").style.width = (step / (STEPS.length - 1) * 100) + "%";
+  $("#title").textContent = s.t;
+  const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  $("#body").innerHTML = "<ol>" + s.li.map(x => "<li>" + esc(x) + "</li>").join("") + "</ol>" +
+    (s.watch ? '<div class="watch"><b>Watch out: </b>' + esc(s.watch) + "</div>" : "") +
+    (s.note ? '<div class="note">' + esc(s.note) + "</div>" : "");
+  $("#body").scrollTop = 0;
+  $("#prev").disabled = step === 0; $("#prev").style.opacity = step === 0 ? 0.4 : 1;
+  $("#next").textContent = step === STEPS.length - 1 ? "Start over" : (step === 0 ? "Start" : "Done, next");
+}
+function go(n) {
+  step = Math.max(0, Math.min(STEPS.length - 1, n));
+  layOut = false; $("#bLay").classList.remove("on"); stepAt = performance.now(); $("#list").style.display = "none";
+  try { localStorage.setItem("pcswap-step", String(step)); } catch (e) {}
+  applyStep(true); renderPanel();
+}
+$("#next").onclick = () => go(step === STEPS.length - 1 ? 0 : step + 1);
+$("#prev").onclick = () => go(step - 1);
+$("#bView").onclick = () => flyTo(STEPS[step].cam);
+$("#bLay").onclick = () => { layOut = !layOut; $("#bLay").classList.toggle("on", layOut); applyStep(false); if (layOut) flyTo(STEPS[0].cam); else flyTo(STEPS[step].cam); };
+$("#bNames").onclick = () => { showNames = !showNames; $("#bNames").classList.toggle("on", showNames); nameLabels.forEach(l => { l.el.style.display = showNames ? "" : "none"; }); };
+$("#jump").onclick = () => {
+  const L = $("#list");
+  L.innerHTML = "<h2>All steps</h2>" + STEPS.map((s, i) => '<a href="#" data-i="' + i + '" class="' + (i === step ? "cur" : i < step ? "done" : "") + '">' + (i === 0 ? "" : i + ". ") + s.t + (i < step ? "  ✓" : "") + "</a>").join("") + '<p><button id="lc">Close</button></p>';
+  L.style.display = "block";
+  L.onclick = e => { const a = e.target.closest("a"); if (a) { e.preventDefault(); go(+a.dataset.i); } if (a || e.target.id === "lc") L.style.display = "none"; };
+};
+window.addEventListener("keydown", e => { if (e.key === "ArrowRight") go(step + 1); else if (e.key === "ArrowLeft") go(step - 1); });
+
+/* ---------- tap and drag parts ---------- */
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), plane = new THREE.Plane(), hitPt = new THREE.Vector3(), grab = new THREE.Vector3();
+let drag = null, tapStart = null;
+const down = new Set();
+function setPtr(e) { const r = canvas.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ptr, camera); }
+function pick(e) {
+  setPtr(e);
+  const hits = ray.intersectObjects(Object.values(PARTS).map(p => p.obj), true);
+  for (const h of hits) {
+    const p = h.object.userData.part; if (!p) continue;
+    if (p.id === "panel" && p.isIn && !p.free) continue;      // the closed glass must not catch every tap
+    return { part:p, point:h.point };
+  }
+  return null;
+}
+canvas.addEventListener("pointerdown", e => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  down.add(e.pointerId);
+  if (down.size > 1) {                       // a second finger: stop moving the part, it is a pinch now
+    if (drag) { drag = null; }
+    tapStart = null; return;
+  }
+  const h = pick(e); tapStart = { x:e.clientX, y:e.clientY, t:performance.now(), part:h ? h.part : null };
+  if (!h) return;
+  const p = h.part;
+  // touch: a finger on a part still rotates the view, unless that part was tapped (selected) first
+  if (e.pointerType === "touch" && selected !== p) return;
+  // a board is screwed in while it is in the case, and other parts hang on it
+  if (p.fixed && p.isIn && !p.free) return;
+  controls.enabled = false; camAnim = null; p.obj.getWorldPosition(grab); grab.sub(h.point);
+  camera.getWorldDirection(v3); plane.setFromNormalAndCoplanarPoint(v3.clone().negate(), h.point);
+  drag = { part:p, x:e.clientX, y:e.clientY, moved:false, id:e.pointerId };
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+}, true);
+canvas.addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+  drag.moved = true; setPtr(e);
+  if (!ray.ray.intersectPlane(plane, hitPt)) return;
+  const p = drag.part; p.free = true;
+  hitPt.add(grab); if (hitPt.y < 0.2 && p.parent === scene) hitPt.y = 0.2;
+  p.parent.worldToLocal(hitPt); p.obj.position.copy(hitPt);
+});
+function endDrag(e) {
+  down.delete(e.pointerId);
+  if (down.size === 0) controls.enabled = true;
+  const tap = tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 6 && performance.now() - tapStart.t < 600 && e.type === "pointerup";
+  if (drag && e.pointerId === drag.id) {
+    const p = drag.part;
+    if (!drag.moved) showTip(p);
+    else if (isIn(p) && p.obj.position.distanceTo(p.inPos) < 3.5) { p.free = false; p.isIn = true; p.wait = 0; showTip(p, "Snapped into place."); }
+    else showTip(p);
+    drag = null;
+  } else if (tap) {
+    if (tapStart.part) showTip(tapStart.part, tapStart.part.fixed && tapStart.part.isIn ? "It is screwed into the case." : (e.pointerType === "touch" ? "Now drag it to move it." : ""));
+    else hideTip();
+  }
+  if (down.size === 0) tapStart = null;
+}
+canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag);
+
+const tip = $("#tip");
+function showTip(p, extra) {
+  selected = p;
+  tip.innerHTML = "<b></b><div></div><div class='row'><button id='tTurn'>Turn it</button><button id='tBack'>Put it back</button><button id='tX'>Close</button></div>";
+  tip.querySelector("b").textContent = p.name;
+  tip.querySelector("div").textContent = (extra ? extra + " " : "") + p.info;
+  tip.style.display = "block";
+  $("#tTurn").onclick = () => { if (p.fixed && p.isIn && !p.free) return; p.free = true; p.obj.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(p.parent === scene ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1), Math.PI/2)); };
+  $("#tBack").onclick = () => { p.free = false; p.isIn = isIn(p); p.wait = 0; };
+  $("#tX").onclick = hideTip;
+}
+function hideTip() { tip.style.display = "none"; selected = null; }
+
+/* ---------- loop ---------- */
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) {
+    renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+  }
+}
+const ORANGE = new THREE.Color(0xffa000), BLUE = new THREE.Color(0x3aa0ff);
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  resize();
+  if (camAnim) {
+    let k = (now - camAnim.start) / camAnim.dur; if (k >= 1) k = 1;
+    const e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+    camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); controls.target.lerpVectors(camAnim.t0, camAnim.t1, e);
+    if (k === 1) camAnim = null;
+  }
+  controls.update();
+  const a = 1 - Math.exp(-dt * 5.5), pulse = 0.3 + 0.3 * Math.sin(now / 260);
+  const cur = layOut ? [] : (STEPS[step].in || []).concat(STEPS[step].out || []);
+  for (const p of Object.values(PARTS)) {
+    if (!p.free && !(drag && drag.part === p && drag.moved) && now >= p.wait) {
+      const lift = p.liftPos && !layOut && step === p.liftStep && now < stepAt + 3500;
+      p.obj.position.lerp(lift ? p.liftPos : p.isIn ? p.inPos : p.outPos, a);
+      p.obj.quaternion.slerp(p.isIn ? p.inQ : p.outQ, a);
+    }
+    const hot = cur.indexOf(p.id) >= 0 || (p.liftPos && !layOut && step === p.liftStep), sel = selected === p;
+    for (const m of p.mats) { if (!m.emissive) continue; if (sel) m.emissive.copy(BLUE).multiplyScalar(0.35); else if (hot) m.emissive.copy(ORANGE).multiplyScalar(pulse); else m.emissive.setRGB(0, 0, 0); }
+  }
+  const sc = 1 + 0.25 * Math.sin(now / 200);
+  for (const m of marks) { m.obj.scale.setScalar(sc); placeLabel(m.el, m.obj); }
+  if (showNames) for (const l of nameLabels) placeLabel(l.el, l.obj);
+  renderer.render(scene, camera);
+}
+
+/* ---------- start ---------- */
+(function start() {
+  let s = 0; const q = new URLSearchParams(location.search);
+  if (q.has("step")) s = parseInt(q.get("step"), 10) || 0;
+  else { try { s = parseInt(localStorage.getItem("pcswap-step") || "0", 10) || 0; } catch (e) {} }
+  step = Math.max(0, Math.min(STEPS.length - 1, s)); stepAt = performance.now();
+  resize();
+  // put every part straight where this step wants it, no fly-in on load
+  applyStep(false);
+  boardG.updateMatrixWorld(true);
+  for (const p of Object.values(PARTS)) { p.wait = 0; p.obj.position.copy(p.isIn ? p.inPos : p.outPos); p.obj.quaternion.copy(p.isIn ? p.inQ : p.outQ); }
+  const c = STEPS[step].cam; flyTo(c); camera.position.copy(camAnim.p1); controls.target.copy(camAnim.t1); camAnim = null;
+  if (q.has("names")) $("#bNames").click();
+  renderPanel();
+  window.__ready = true;
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
